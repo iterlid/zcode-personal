@@ -1,0 +1,40 @@
+#!/bin/sh
+# zcode-personal 启动器：借 ZCode 自带的 Electron 二进制当 Node 运行时跑宿主脚本，免装 Node.js。
+# ELECTRON_RUN_AS_NODE=1 让 Electron 可执行文件表现为纯 Node；宿主进程拉起 ZCode 前会把这个变量删掉，
+# 否则 ZCode 自己也变成纯 Node 模式，窗口永远出不来。找不到 ZCode 时回退系统 node。
+# 启动器组织方式借鉴 duanluan/zcode-pro（Apache-2.0）。
+set -u
+
+SCRIPT_DIR=$(dirname "$(readlink -f "$0")")
+APP_DIR=$(dirname "$SCRIPT_DIR")
+ENTRY="$APP_DIR/src/host/cli.mjs"
+
+find_zcode_binary() {
+  if [ -n "${ZCPERSONAL_ZCODE_PATH:-}" ] && [ -x "$ZCPERSONAL_ZCODE_PATH" ]; then
+    echo "$ZCPERSONAL_ZCODE_PATH"
+    return 0
+  fi
+  for c in /opt/ZCode/zcode /usr/lib/zcode/zcode "$HOME/.local/share/zcode/zcode" /usr/bin/zcode /usr/sbin/zcode; do
+    if [ -x "$c" ]; then
+      echo "$c"
+      return 0
+    fi
+  done
+  return 1
+}
+
+ZCODE_BIN=$(find_zcode_binary) || ZCODE_BIN=
+if [ -n "$ZCODE_BIN" ]; then
+  # 预检：这个二进制能不能以纯 Node 模式跑起来，跑不起来就回退系统 node
+  ELECTRON_RUN_AS_NODE=1 "$ZCODE_BIN" -e "process.exit(0)" >/dev/null 2>&1 || ZCODE_BIN=
+fi
+
+if [ -z "$ZCODE_BIN" ]; then
+  if ! command -v node >/dev/null 2>&1; then
+    echo "未找到 ZCode，也没有系统 Node.js，无法启动 zcode-personal" >&2
+    exit 1
+  fi
+  exec node --no-warnings "$ENTRY" "$@"
+fi
+
+ELECTRON_RUN_AS_NODE=1 exec "$ZCODE_BIN" --no-warnings "$ENTRY" "$@"

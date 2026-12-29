@@ -1,0 +1,21 @@
+{
+  "name": "zcode-personal",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "个人版 ZCode 桌面客户端增强：自建最小注入骨架，提供环状弹窗额度与签到、重置卡、插件面板入口与订阅额度统计",
+  "type": "module",
+  "scripts": {
+    "prepare": "git rev-parse --is-inside-work-tree >/dev/null 2>&1 && git config core.hooksPath hooks || true",
+    "build": "esbuild src/inject/index.js --bundle --format=iife --target=chrome120 --outfile=dist/inject.js",
+    "lint": "npx --yes --registry=https://registry.npmmirror.com eslint@9 --no-config-lookup -c eslint.config.mjs src/inject src/host",
+    "test": "npm run lint && npm run build && node scripts/test-popup.mjs",
+    "start": "node src/host/cli.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}

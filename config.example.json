@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "features": {
+    "badge": true,
+    "enhanceMarks": false,
+    "dashboard": true,
+    "contextPop": true,
+    "panelEntry": true,
+    "pluginPanelsEntry": true,
+    "pluginCuration": true,
+    "sessionFailover": true
+  },
+  "dashboard": {
+    "shortcut": "alt+d",
+    "layout": []
+  },
+  "quota": {
+    "refreshSeconds": 60,
+    "failover": {
+      "candidates": [
+        {
+          "model": "glm-5.3",
+          "source": "bigmodel"
+        },
+        {
+          "model": "m3",
+          "source": "minimax"
+        }
+      ],
+      "resetUseWithinDays": 0,
+      "waitIfResetWithinMin": 30,
+      "continueText": "继续"
+    },
+    "sessionPolicies": {},
+    "sources": [
+      {
+        "id": "minimax",
+        "name": "MiniMax 编码套餐",
+        "kind": "minimax",
+        "enabled": true,
+        "region": "cn",
+        "match": "MiniMax",
+        "baseUrlMatch": "minimaxi"
+      },
+      {
+        "id": "my-relay",
+        "name": "示例：某个中转订阅",
+        "kind": "custom",
+        "enabled": false,
+        "endpoint": "https://example.com/api/quota",
+        "method": "GET",
+        "headers": {
+          "authorization": "Bearer 在环境变量或本地配置里填，不要提交进 git"
+        },
+        "pick": {
+          "balance": "data.balance",
+          "used": "data.used",
+          "total": "data.total",
+          "resetAt": "data.reset_at"
+        }
+      }
+    ]
+  }
+}

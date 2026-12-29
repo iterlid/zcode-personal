@@ -1,0 +1,17 @@
+#!/bin/sh
+# 提交前检查：待提交的文件内容与文件名（读的是暂存区版本），以及提交身份。
+# 本目录经 core.hooksPath 启用（npm install 时由 prepare 脚本设置）。
+# git commit --no-verify 会跳过本钩子；GitHub Actions 推送后用同一脚本的全历史模式兜底。
+node scripts/check-release.mjs || exit 1
+
+# 提交身份必须是 GitHub noreply 地址。只看尖括号里的邮箱部分，不看姓名。
+# 用 git var 取值：它反映 GIT_AUTHOR_EMAIL / GIT_COMMITTER_EMAIL 环境变量，环境变量注入绕不过。
+for ident in "$(git var GIT_AUTHOR_IDENT)" "$(git var GIT_COMMITTER_IDENT)"; do
+  email="$(printf '%s' "$ident" | sed -n 's/.*<\(.*\)>.*/\1/p')"
+  case "$email" in
+    *@users.noreply.github.com) ;;
+    *) echo "提交身份邮箱不是 GitHub noreply 地址，提交已阻止：$email" >&2
+       echo "设置：git config user.email <GitHub noreply 地址>" >&2
+       exit 1 ;;
+  esac
+done

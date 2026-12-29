@@ -1,0 +1,18 @@
+name: 发布检查
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 当前文件与文件名检查
+        run: node scripts/check-release.mjs
+      - name: 全历史检查（提交身份、提交信息、全部文件内容）
+        run: node scripts/check-release.mjs --history

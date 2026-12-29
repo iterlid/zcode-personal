@@ -1,0 +1,7 @@
+node_modules/
+dist/
+*.log
+tmp-test/
+docs/screenshots/
+scripts/check-release.local.json
+.mimosa/

@@ -1,0 +1,14 @@
+#!/bin/sh
+# 合并提交（git merge）不触发 pre-commit 和 commit-msg，这里补上同样的检查：
+# 合并带进来的文件内容、合并提交的提交信息、提交身份。
+msg="$(git rev-parse --git-dir)/MERGE_MSG"
+node scripts/check-release.mjs || exit 1
+[ -f "$msg" ] && node scripts/check-release.mjs --message "$msg" || true
+for ident in "$(git var GIT_AUTHOR_IDENT)" "$(git var GIT_COMMITTER_IDENT)"; do
+  email="$(printf '%s' "$ident" | sed -n 's/.*<\(.*\)>.*/\1/p')"
+  case "$email" in
+    *@users.noreply.github.com) ;;
+    *) echo "提交身份邮箱不是 GitHub noreply 地址，合并已阻止：$email" >&2
+       exit 1 ;;
+  esac
+done

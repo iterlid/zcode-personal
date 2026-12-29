@@ -1,0 +1,4 @@
+#!/bin/sh
+# 检查提交信息（$1 是 git 传入的提交信息文件，此时内容已写好）。
+# 提交信息检查必须放在这个钩子里：pre-commit 运行时 git 还没写入提交信息。
+node scripts/check-release.mjs --message "$1"

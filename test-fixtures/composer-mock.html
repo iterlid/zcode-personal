@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<html class="theme-zai-dark dark">
+<head><meta charset="utf-8"><style>
+/* 主题颜色变量：名字和取值照应用在 theme-zai-dark 主题（本页 html 的类名）下定义的那一套，
+   2026-12-25 只读探测真机样式表抄录。应用没有定义的变量名这里也不定义：样式里取不到变量、
+   落到写死的兜底色的情况，在回归里才会和真机一样显出来（此前这里按自起的名字提供了取值，
+   个人面板顶部按钮在真机上是白底、回归里却看不出来） */
+:root {
+  --color-background: #161616; --color-panel: #202020; --color-sidebar: #161616;
+  --color-surface: rgba(255,255,255,0.05); --color-surface-hover: rgba(255,255,255,0.1);
+  --color-card: #2b2b2b; --color-popover: #2b2b2b; --color-popover-foreground: #f5f5f5; --color-popover-header: #202020;
+  --color-foreground: #f5f5f5; --color-foreground-subtle: rgba(212,212,212,0.6); --color-foreground-subtlest: rgba(212,212,212,0.3);
+  --color-border: rgba(255,255,255,0.1); --color-border-hover: rgba(255,255,255,0.15); --color-hover: rgba(255,255,255,0.05);
+  --color-menu: #2b2b2b; --color-menu-hover: #363636; --color-secondary: #363636; --color-tag: #363636;
+  --color-input: #2b2b2b; --color-input-border: rgba(255,255,255,0.1); --color-input-border-hover: rgba(255,255,255,0.15);
+  --color-primary: #ffffff; --color-primary-foreground: #000000;
+  --color-success: #46bf72; --color-success-foreground: #000000;
+  --color-warning: #ff8a30; --color-warning-foreground: #000000;
+  --color-destructive: #ff5c5c; --color-destructive-foreground: #ffffff;
+  --color-interaction-confirmation-surface: rgba(70,191,114,0.16); --color-interaction-confirmation-foreground: #87d9a4;
+  /* 设置页用到的另外三个：导航里未选中项的字色、输入框聚焦时的底色和边框色（深色主题下的取值） */
+  --color-remote-foreground-muted: #b3b3b3; --color-input-focused: #0a0a0a; --color-input-border-focused: #0ea5e9;
+}
+/* 应用给整页设了滚动条配色（深色主题下滑块是白色一成），面板正文的滚动条跟着它走，这里照设 */
+html, body { scrollbar-color: rgba(255,255,255,0.1) rgba(0,0,0,0); }
+html, body { margin: 0; height: 100%; background: #17181c; color: #e6e6e6; font-family: system-ui, sans-serif; }
+/* 应用工具类的模拟在页面脚本里按一份对照表生成（见下面的 UI），只对「打开」页、设置页和我们画的设置视图生效 */
+</style>
+<style id="mock-ui"></style>
+<style>
+/* 「打开」页本身是名为 launcher 的容器，网格在容器宽度到 36rem 时变两列，和应用一样 */
+.mock-launcher { container: launcher / inline-size; font-size: 14px; }
+.mock-launcher .grid { display: grid; grid-template-columns: repeat(1, minmax(0, 1fr)); column-gap: 32px; row-gap: 4px; }
+@container launcher (min-width: 36rem) { .mock-launcher .\@min-\[36rem\]\/launcher\:grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.mock-launcher button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+.mock-launch-pill { padding: 2px 12px; font-size: 12px; line-height: 18px; color: #f5f5f5; background: #2b2b2b; border: 1px solid rgba(255,255,255,0.1); }
+.mock-link { font-size: 12px; color: rgba(212,212,212,0.6); }
+.composer-mock { position: fixed; left: 24px; right: 24px; bottom: 28px; width: 420px; padding: 14px 16px; border-radius: 12px; background: #1e2026; border: 1px solid rgba(255,255,255,0.14); display: flex; align-items: center; gap: 12px; box-sizing: border-box; }
+.trigger-mock { padding: 6px 14px; border-radius: 8px; background: #26282e; border: 1px solid rgba(255,255,255,0.14); color: #e6e6e6; font-size: 13px; }
+.ring-mock { cursor: pointer; display: inline-flex; }
+.mock-input { background:#26282e; color:#e6e6e6; border:1px solid rgba(255,255,255,0.14); border-radius:6px; font: inherit; font-size:12px; }
+/* 模拟输入框与操作区（提示词增强用）：输入框是可编辑元素，应用在上面挂编辑器接口；右侧是语音按钮（外面包一层容器）和发送按钮。
+   禁用态照原生做成鼠标事件全关，验证按钮灰着的时候仍有悬停提示 */
+.mock-editor { flex:none; width:110px; min-height:22px; max-height:44px; overflow:hidden; box-sizing:border-box; padding:2px 6px; background:#14161a; color:#e6e6e6; border:1px solid rgba(255,255,255,0.14); border-radius:6px; font-size:12px; line-height:1.3; outline:none; }
+.mock-editor p { margin:0; }
+.mock-pill { flex:none; display:inline-flex; align-items:center; border-radius:999px; }
+.mock-tool { flex:none; display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; padding:0; border:1px solid transparent; border-radius:8px; background:transparent; color:#e6e6e6; font-size:14px; }
+.mock-tool[data-variant="ghost"]:hover { background:rgba(255,255,255,0.08); }
+.mock-tool[data-variant="secondary"] { background:#2f313a; }
+.mock-tool:disabled { pointer-events:none; opacity:0.5; }
+.hidden { display:none; }
+/* 模拟原生弹窗：每次打开都新挂载一份（外包一层 radix 特征容器供定位），关闭时整个移除。
+   真实应用里 Radix 浮层也是每次打开重新挂载，不能复用旧节点，否则测不出「额度跟随具体订阅」。 */
+.native-pop { width: 300px; padding: 14px; border-radius: 12px; background: #23252b; border: 1px solid rgba(255,255,255,0.16); box-shadow: 0 10px 32px rgba(0,0,0,0.4); font-size: 12px; color: #e6e6e6; }
+.native-pop h3 { margin: 0 0 8px; font-size: 14px; }
+</style></head>
+<body>
+<div style="padding:20px;color:#9aa0aa">无头回归测试页：悬停/点击环状图标 → 模拟原生弹窗出现 → 注入区块应自动追加</div>
+<!-- 头像宿主：注入标志挂在这里 -->
+<div class="group/avatar" id="avatar" style="position:fixed;top:20px;right:24px;width:36px;height:36px;border-radius:50%;background:#26282e;display:flex;align-items:center;justify-content:center;">👤</div>
+
+<!-- 模拟侧栏顶部菜单组：验证「个人面板」入口行（克隆原生行挂在它后面） -->
+<div id="side-menu" style="position:fixed;top:20px;left:24px;width:200px;font-size:13px;">
+  <div class="h-8 flex items-center gap-2" style="padding:4px 8px;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#e6e6e6" stroke-width="2"><path d="M4 4h16v16H4z"/></svg><span class="truncate">插件市场</span><span style="margin-left:auto;color:#9aa0aa;font-size:11px;">Ctrl+J</span></div>
+  <div class="h-8 flex items-center gap-2" style="padding:4px 8px;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#e6e6e6" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg><span class="truncate">新建任务</span></div>
+</div>
+<!-- 假的组件树根：应用把后台服务挂在组件树很靠上的上下文里，这里用同样的结构放一份假服务 -->
+<div id="root"></div>
+
+<!-- 应用在每个会话面板的根上标 data-session-id，输入区属于哪个会话以此为准；
+     输入区标 v4-composer，各带自己的输入框和发送、停止按钮。 -->
+<!-- 主栏：MiniMax 渠道 -->
+<div data-session-id="sess-mm">
+  <div class="composer-mock" id="composer-main" data-testid="v4-composer" style="width:540px;">
+    <span class="ring-mock" id="ring" title="上下文容量"><svg width="22" height="22" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8" fill="none" stroke="#34a853" stroke-width="3"/><circle cx="11" cy="11" r="8" fill="none" stroke="rgba(255,255,255,0.15)" stroke-width="3"/></svg></span>
+    <button class="trigger-mock" data-testid="chat-model-select-trigger" data-model-current-value="custom:minimax:MiniMax-M4" aria-label="MiniMax 2/deepseek-flash 最高">deepseek-flash ▾</button>
+    <span class="hidden" data-testid="v4-model-config" data-provider="minimax" data-model="MiniMax-M4" data-thought="max" data-thought-levels="low,high,max"></span>
+    <div class="mock-editor" id="editor-mm" data-testid="v4-composer-input" contenteditable="true"></div>
+    <span class="mock-pill"><button type="button" class="mock-tool" data-slot="tooltip-trigger" data-variant="ghost" data-size="icon-md" data-testid="v4-composer-voice-input" data-voice-state="idle" aria-pressed="false" aria-label="语音输入"><svg class="lucide lucide-mic size-4" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/></svg><span class="sr-only">语音输入</span></button></span>
+    <button type="button" class="mock-tool" data-variant="secondary" data-size="icon-md" data-testid="v4-composer-send">➤</button>
+    <button type="button" class="mock-tool" style="display:none" data-variant="secondary" data-size="icon-md" data-testid="v4-stop">■</button>
+  </div>
+</div>
+
+<!-- 侧边对话：另一个渠道（不在左侧会话列表里）。没有语音按钮，增强按钮应落在发送按钮左边 -->
+<div data-session-id="sess-side">
+  <div class="composer-mock" id="composer-side" data-testid="v4-composer" style="left:auto;right:24px;width:470px;">
+    <span class="ring-mock" id="ring2" title="上下文容量"><svg width="22" height="22" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8" fill="none" stroke="#34a853" stroke-width="3"/><circle cx="11" cy="11" r="8" fill="none" stroke="rgba(255,255,255,0.15)" stroke-width="3"/></svg></span>
+    <button class="trigger-mock" data-testid="chat-model-select-trigger" data-model-current-value="custom:other:other-pro" aria-label="Other 2/other-pro 最高">other-pro ▾</button>
+    <span class="hidden" data-testid="v4-model-config" data-provider="other" data-model="other-pro" data-thought="high"></span>
+    <div class="mock-editor" id="editor-side" data-testid="v4-composer-input" contenteditable="true"></div>
+    <button type="button" class="mock-tool" data-variant="secondary" data-size="icon-md" data-testid="v4-composer-send">➤</button>
+    <button type="button" class="mock-tool" style="display:none" data-variant="secondary" data-size="icon-md" data-testid="v4-stop">■</button>
+  </div>
+</div>
+
+<!-- 智谱账号套餐的输入框：模型选择按钮的 data-model-current-value 写明提供方编号。
+     默认隐藏，只在「账号套餐重置」那一段测试里显示，免得影响其他步骤对触发器数量的判断。 -->
+<main>
+ <div data-session-id="sess-glm">
+  <div class="composer-mock" id="composer-glm" data-testid="v4-composer" style="display:none;width:560px;">
+    <span class="ring-mock" id="ring3" title="上下文容量"><svg width="22" height="22" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8" fill="none" stroke="#34a853" stroke-width="3"/><circle cx="11" cy="11" r="8" fill="none" stroke="rgba(255,255,255,0.15)" stroke-width="3"/></svg></span>
+    <button class="trigger-mock" data-testid="chat-model-select-trigger" data-model-current-value="custom:account%3Abigmodel-individual-coding-plan:GLM-5.4" aria-label="GLM-5.4 最高">GLM-5.4 ▾</button>
+    <div class="mock-editor" id="editor-glm" data-testid="v4-composer-input" contenteditable="true"></div>
+    <button type="button" class="mock-tool" data-variant="secondary" data-size="icon-md" data-testid="v4-composer-send">➤</button>
+    <button type="button" class="mock-tool" style="display:none" data-variant="secondary" data-size="icon-md" data-testid="v4-stop">■</button>
+  </div>
+ </div>
+</main>
+
+<!-- 模拟回答区：验证回答里的会话编号显示成任务名链接。层级照真实应用：容器类名带 @md/conversation，
+     里面是回合（类名带 assistant-turn），回合里是回答行（类名带 assistant-row） -->
+<div id="conv-mock" class="mock-conv @md/conversation:px-4" style="position:fixed;left:470px;top:430px;width:420px;font-size:12px;color:#c9c9c9;">
+  <div class="group/assistant-turn flex w-full flex-col gap-5">
+    <div class="group/assistant-row"><p id="conv-p1" style="margin:0;">参见 sess_11111111-2222-3333-4444-555555555555 和 sess_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee 两个会话，sess_11111111-2222-3333-4444-555555555555 出现了两次。</p></div>
+    <div class="group/assistant-row"><p style="margin:0;">代码里的 <code>sess_11111111-2222-3333-4444-555555555555</code> 不动。</p></div>
+  </div>
+  <div id="conv-stream" class="group/assistant-turn flex w-full flex-col gap-5">
+    <div class="group/assistant-row"><p style="margin:0;">正在输出，里面提到 sess_bbbbbbbb-1111-2222-3333-444444444444</p></div>
+    <div data-testid="chat-loading">输出中</div>
+  </div>
+</div>
+
+<!-- 模拟侧边栏的项目分区（折叠着，里面的会话行不在页面上）：验证点击会话链接时先展开分区、再点那一行 -->
+<aside id="sidebar-projects" style="position:fixed;left:24px;top:110px;font-size:12px;color:#c9c9c9;">
+  <section data-project-id="proj-mm" data-state="closed" data-project-host="local">
+    <div data-testid="virtual-project-row" data-state="closed"><button data-testid="virtual-project-toggle" aria-expanded="false">MiniMax 测试项目</button><button data-testid="virtual-project-menu" aria-expanded="false" title="更多">⋯</button></div>
+  </section>
+  <section data-project-id="proj-remote" data-state="closed" data-project-host="remote-1">
+    <div data-testid="virtual-project-row" data-state="closed"><button data-testid="virtual-project-toggle" aria-expanded="false">远程项目</button></div>
+  </section>
+</aside>
+<!-- 项目菜单：右键菜单和「…」下拉菜单用同一批菜单项。真实应用里由 Radix 渲染在页面根部，这里简化成挂在分区里 -->
+<template id="menu-tpl">
+  <div role="menu" data-slot="context-menu-content" style="margin:4px 0 0 12px;padding:4px;border:1px solid rgba(255,255,255,0.2);border-radius:6px;">
+    <div role="menuitem" data-testid="virtual-project-context-create-task" data-radix-collection-item tabindex="-1" style="padding:2px 6px;">新建任务</div>
+    <div role="menuitem" data-testid="virtual-project-edit" data-radix-collection-item tabindex="-1" style="padding:2px 6px;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/></svg><span style="margin-left:6px;">编辑项目</span></div>
+    <div role="menuitem" data-testid="virtual-project-pin" data-radix-collection-item tabindex="-1" style="padding:2px 6px;">置顶</div>
+  </div>
+</template>
+<!-- 分区里的会话行：折叠时不在页面上（真实应用里折叠的分区不渲染会话行），展开时才挂进去 -->
+<template id="proj-mm-rows-tpl">
+  <ul id="proj-mm-rows" style="margin:4px 0 0 12px;">
+    <li data-task-item-key="/ws/mm:sess_11111111-2222-3333-4444-555555555555" data-testid="task-item-sess_1111">被引用的会话甲</li>
+  </ul>
+</template>
+
+<!-- 模拟「模型设置」的供应商详情页与「添加模型」对话框：验证「获取供应商模型」按钮。
+     接口地址由回归脚本在启动后填（假接口的端口是临时分配的） -->
+<div id="settings-mock" style="position:fixed;right:24px;top:64px;width:250px;font-size:12px;color:#c9c9c9;">
+  <input data-testid="model-provider-base-url-input" style="width:100%;box-sizing:border-box;height:28px;background:#14161a;color:#e6e6e6;border:1px solid rgba(255,255,255,0.16);border-radius:6px;padding:0 6px;" value="">
+  <input type="password" data-testid="model-provider-api-key-input" style="width:100%;box-sizing:border-box;height:28px;margin-top:6px;background:#14161a;color:#e6e6e6;border:1px solid rgba(255,255,255,0.16);border-radius:6px;padding:0 6px;" value="sk-test-secret">
+  <button data-testid="model-provider-api-format-trigger" style="margin-top:6px;">OpenAI Chat Completions (/chat/completions)</button>
+  <div data-model-provider-model-id="mini-a" style="display:none;"></div>
+  <button id="add-model-btn" style="margin-top:6px;">添加模型</button>
+</div>
+<!-- 模拟「添加模型」对话框：结构照应用 4.2.1（2026-12-25 从应用包里读出来的）。对话框容器靠位移把自己居中
+     （translate），并裁掉溢出自己的内容（overflow: clip），所以挂在它里面的固定定位元素相对的是对话框、不是窗口；
+     正文是可以滚动的区域；「模型 ID」那一行是纵向排列的，里面只有一个容器，说明文字和输入框都在这个容器里 -->
+<template id="model-dialog-tpl">
+  <div role="dialog" data-slot="dialog-content" style="position:fixed;top:50%;left:50%;translate:-50% -50%;width:640px;max-height:min(768px,calc(100vh - 4rem));display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding:16px;gap:16px;overflow:clip;box-sizing:border-box;border:1px solid rgba(255,255,255,0.1);border-radius:16px;background:#2b2b2b;color:#f5f5f5;font-size:14px;text-align:left;">
+    <div data-slot="dialog-header" style="display:flex;flex-direction:column;gap:4px;"><h2 style="margin:0;font-size:16px;font-weight:600;">添加模型</h2></div>
+    <div data-model-settings-scroll style="min-height:0;min-width:0;overflow-y:auto;padding-right:16px;">
+      <div data-model-identity-row style="display:flex;flex-direction:column;gap:16px;">
+        <div style="min-width:0;flex:1;">
+          <label for="model-id-input" style="margin-bottom:4px;display:block;color:rgba(212,212,212,0.6);">模型 ID</label>
+          <input id="model-id-input" type="text" placeholder="模型 ID" autocomplete="off" style="display:block;width:100%;box-sizing:border-box;height:40px;background:#161616;color:#f5f5f5;border:1px solid rgba(255,255,255,0.1);border-radius:10px;padding:0 12px;font-family:monospace;font-size:14px;">
+        </div>
+      </div>
+      <!-- 模型 ID 下面的各项配置用一块撑高的占位代替，正文因此超高、可以滚动 -->
+      <div style="margin-top:16px;height:1100px;background:rgba(255,255,255,0.03);border-radius:8px;"></div>
+    </div>
+    <div data-slot="dialog-footer" style="display:flex;justify-content:flex-end;gap:8px;"><button type="button">取消</button><button type="button">添加</button></div>
+  </div>
+</template>
+
+<template id="pop-tpl">
+  <div class="native-pop">
+    <h3>上下文容量</h3>
+    <div>6.4万/100万（6.4%）</div>
+  </div>
+</template>
+
+<!-- 模拟新标签页「应用插件」推荐列表：验证推荐卡片原地编排（悬停置顶/隐藏、已隐藏栏恢复） -->
+<div class="mock-reco" style="position:fixed;left:470px;top:60px;width:360px;padding:12px;border:1px solid rgba(255,255,255,0.14);border-radius:10px;background:#1e2026;">
+  <h3 style="margin:0 0 8px;font-size:13px;color:#e6e6e6;">应用插件</h3>
+  <div id="reco-cards" style="display:flex;flex-direction:column;gap:6px;"></div>
+</div>
+
+<!-- 模拟侧边面板的「打开」新标签页：结构照应用 4.2.1（2026-12-25 从应用包里读出来的）。正文里纵向排着
+     「打开」（内置工具）和「应用插件」两块，两块用同一种卡片（整张卡片是按钮，带 data-side-pane-open-tab-item 标识）。
+     默认不显示，用到它的用例再显示；没显示的网格照样能被注入，和应用里没激活的标签页一样 -->
+<div id="open-tab" class="mock-launcher" style="display:none;position:fixed;left:20px;top:40px;bottom:40px;width:660px;flex-direction:column;background:#161616;border:1px solid rgba(255,255,255,0.1);border-radius:12px;overflow:hidden;z-index:6;">
+  <div style="min-height:0;flex:1;overflow-y:auto;padding:24px 28px;">
+    <div style="display:flex;flex-direction:column;gap:24px;width:100%;max-width:768px;margin:0 auto;">
+      <section data-testid="new-tab-tools" style="min-width:0">
+        <div class="mb-2 flex items-center justify-between pl-2"><h2 class="text-ui-lg font-semibold text-foreground">打开</h2></div>
+        <div id="open-tab-tools-grid" class="grid min-w-0 grid-cols-1 gap-x-8 gap-y-1 @min-[36rem]/launcher:grid-cols-2"></div>
+      </section>
+      <div aria-hidden="true" style="margin:16px 0;height:1px;width:96px;align-self:center;background:rgba(255,255,255,0.1);"></div>
+      <section data-testid="side-pane-ui-recommendations" style="min-width:0">
+        <div class="flex flex-wrap items-center justify-between gap-2" style="padding-bottom:8px;"><h2 class="text-ui-lg font-semibold text-foreground">应用插件</h2><button type="button" data-testid="side-pane-plugin-market" class="mock-link">查看所有插件 ›</button></div>
+        <div id="open-tab-rec-grid" class="grid mt-2 min-w-0 grid-cols-1 gap-x-8 gap-y-1 @min-[36rem]/launcher:grid-cols-2"></div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- 模拟 ZCode 的设置页：结构照应用 4.2.1（2026-12-25 从应用包里读出来的）。左侧是返回按钮、搜索按钮和分三组的导航；
+     右侧是内容外框，里面是面包屑那一行（标题栏拖拽区）和自己滚动的正文。默认不显示，用到它的用例再显示。
+     导航项由脚本生成；点原生导航项时照应用那样改选中的分区（根元素的 data-active-section）、选中样式、面包屑和标题 -->
+<div class="mock-settings-page">
+<div id="settings-page" class="grid grid-cols-[68px_minmax(0,1fr)] lg:grid-cols-[268px_minmax(0,1fr)]" data-testid="settings-page" data-active-section="appearance" style="display:none;position:fixed;inset:0;z-index:5;background:#161616;color:#f5f5f5;font-size:14px;">
+  <aside class="flex flex-col min-w-0 h-full">
+    <div class="px-3 pt-3 pb-1"><button type="button" class="flex items-center gap-2 text-ui-base text-foreground" style="height:32px;padding:0 8px;border:0;background:none;border-radius:8px;"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span>返回工作区</span></button></div>
+    <div class="px-3 pb-3"><button type="button" data-testid="settings-search-open" class="flex h-8 w-full items-center gap-2 rounded-xl border border-border px-2.5 text-left text-ui-base text-foreground-subtle" style="background:none;"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><span class="truncate">搜索设置</span></button></div>
+    <nav aria-label="设置" class="flex-1 overflow-y-auto px-2 pb-3">
+      <div class="space-y-4" id="settings-nav-wrap"></div>
+    </nav>
+    <div class="max-lg:hidden px-3 pb-3"><button type="button" class="flex h-8 w-full items-center gap-2 rounded-xl px-2.5 text-ui-base text-foreground-subtle" style="border:0;background:none;"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg><span class="truncate">深色</span></button></div>
+  </aside>
+  <section data-settings-content-frame="true" class="flex min-h-0 flex-col pr-1 pb-1">
+    <div data-settings-panel-frame="true" class="relative flex flex-col min-h-0 h-full border border-border bg-background rounded-xl">
+      <div class="flex min-h-0 flex-1 flex-col">
+        <div class="flex h-12 shrink-0"><div class="min-w-0 flex-1 mr-12">
+          <nav id="settings-breadcrumb" aria-label="面包屑导航" class="pointer-events-none flex h-full min-w-0 items-center overflow-hidden px-2.5">
+            <ol class="flex min-w-0 items-center gap-0 overflow-hidden text-ui-base/relaxed">
+              <li class="flex min-w-0 items-center gap-0"><span class="truncate text-foreground-subtle">设置</span></li>
+              <li class="flex min-w-0 items-center gap-0"><svg class="size-3.5 shrink-0 text-foreground-subtlest" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg><span id="settings-crumb-current" aria-current="page" class="truncate px-2 text-foreground">外观</span></li>
+            </ol>
+          </nav>
+        </div></div>
+        <main class="min-h-0 flex-1 overflow-y-auto">
+          <div id="settings-native-content" class="mx-auto w-full max-w-4xl px-4 pb-8 pt-0 lg:px-8 lg:pb-10 flex flex-col gap-8">
+            <div><div class="flex flex-wrap items-center justify-between gap-3"><div class="flex min-w-0 flex-wrap items-center gap-3"><h2 id="settings-native-title" class="text-ui-settings-title font-semibold tracking-tight text-foreground lg:text-ui-settings-title-lg">外观</h2></div></div></div>
+            <div class="space-y-8">
+              <div class="group/card flex flex-col gap-4 overflow-hidden rounded-xl border border-border bg-card py-0 text-ui-base/relaxed text-foreground shadow-none">
+                <div class="border-t border-border px-4 py-3 first:border-t-0">
+                  <div class="grid items-center gap-4 grid-cols-[minmax(0,1fr)_192px]">
+                    <div class="min-w-0"><div class="text-ui-base font-medium text-foreground">原生设置项</div><div class="mt-1 text-ui-base leading-6 text-foreground-subtle">应用自己的条目，用来对照我们画出来的样子</div></div>
+                    <div class="flex w-full flex-nowrap items-center justify-end gap-2"><button type="button" role="switch" aria-checked="true" data-state="checked" data-slot="switch" data-size="default" data-testid="settings-native-switch" class="p-px peer group/switch relative inline-flex shrink-0 items-center rounded-full transition-all outline-none data-[size=default]:h-[18px] data-[size=default]:w-[32px] data-[size=sm]:h-[16px] data-[size=sm]:w-[28px] data-checked:bg-primary data-unchecked:bg-primary/30"><span data-slot="switch-thumb" data-state="checked" class="pointer-events-none block rounded-full bg-primary-foreground ring-0 transition-transform group-data-[size=default]/switch:size-4 group-data-[size=sm]/switch:size-3.5 group-data-[size=default]/switch:data-checked:translate-x-[calc(100%-2px)] group-data-[size=default]/switch:data-unchecked:translate-x-0"></span></button></div>
+                  </div>
+                </div>
+                <div class="border-t border-border px-4 py-3 first:border-t-0">
+                  <div class="grid items-center gap-4 grid-cols-[minmax(0,1fr)_192px]">
+                    <div class="min-w-0"><div class="text-ui-base font-medium text-foreground">原生输入框</div></div>
+                    <div class="flex w-full flex-nowrap items-center justify-end gap-2"><input data-testid="settings-native-input" class="w-full min-w-0 border border-input-border bg-input text-foreground transition-colors outline-none h-7 rounded-md px-2 py-0.5 text-ui-base" value=""></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </main>
+      </div>
+    </div>
+  </section>
+</div>
+</div>
+<script>
+  // 应用工具类的模拟：键是类名，值是样式声明。只列「打开」页、设置页、个人面板对话框和我们画的设置视图用到的那些
+  // （数值照 Tailwind 的约定：间距 4 像素一档；圆角、字号、颜色照应用的主题，颜色变量取上面 :root 里的定义）。
+  // 带变体的类名写成「变体:类名」，与 Tailwind 的写法一致（hover:bg-hover、data-checked:bg-primary、lg:px-8 等）。
+  // 应用没有定义的类名这里也不定义：样式里用到没被应用生成的类名时，回归里同样不生效
+  (() => {
+    const SCOPE = ':is(.mock-launcher, .zcper-settings, .mock-settings-page, .zcper-settings-dialog)';
+    const c = (v) => `color:var(${v})`;
+    const bg = (v) => `background-color:var(${v})`;
+    const bd = (v) => `border-color:var(${v})`;
+    const box = (n) => `width:${n}px;height:${n}px`;
+    const UI = {
+      flex: 'display:flex', 'inline-flex': 'display:inline-flex', grid: 'display:grid', block: 'display:block', hidden: 'display:none',
+      'flex-col': 'flex-direction:column', 'flex-wrap': 'flex-wrap:wrap', 'items-center': 'align-items:center', 'items-start': 'align-items:flex-start',
+      'justify-center': 'justify-content:center', 'justify-between': 'justify-content:space-between', 'justify-end': 'justify-content:flex-end',
+      'min-w-0': 'min-width:0', 'w-full': 'width:100%', 'w-fit': 'width:fit-content', 'flex-1': 'flex:1 1 0%', 'shrink-0': 'flex-shrink:0', 'flex-none': 'flex:none',
+      'gap-0': 'gap:0', 'gap-1': 'gap:4px', 'gap-2': 'gap:8px', 'gap-3': 'gap:12px', 'gap-4': 'gap:16px', 'gap-6': 'gap:24px', 'gap-8': 'gap:32px',
+      'mt-0.5': 'margin-top:2px', 'mt-1': 'margin-top:4px', 'mt-2': 'margin-top:8px', 'mt-3': 'margin-top:12px', 'mb-2': 'margin-bottom:8px', 'mr-12': 'margin-right:48px',
+      'pt-0': 'padding-top:0', 'pt-3': 'padding-top:12px', 'pb-1': 'padding-bottom:4px', 'pb-3': 'padding-bottom:12px', 'pb-8': 'padding-bottom:32px', 'pb-10': 'padding-bottom:40px',
+      'pl-2': 'padding-left:8px', 'px-0': 'padding-left:0;padding-right:0', 'px-2': 'padding-left:8px;padding-right:8px', 'px-2.5': 'padding-left:10px;padding-right:10px',
+      'px-3': 'padding-left:12px;padding-right:12px', 'px-4': 'padding-left:16px;padding-right:16px', 'px-8': 'padding-left:32px;padding-right:32px',
+      'py-0.5': 'padding-top:2px;padding-bottom:2px', 'py-1': 'padding-top:4px;padding-bottom:4px', 'py-2': 'padding-top:8px;padding-bottom:8px',
+      'py-2.5': 'padding-top:10px;padding-bottom:10px', 'py-3': 'padding-top:12px;padding-bottom:12px', 'py-4': 'padding-top:16px;padding-bottom:16px',
+      'p-px': 'padding:1px', 'p-0': 'padding:0', 'p-1': 'padding:4px', 'p-2': 'padding:8px', 'p-4': 'padding:16px',
+      'mx-auto': 'margin-left:auto;margin-right:auto',
+      'h-5': 'height:20px', 'h-6': 'height:24px', 'h-7': 'height:28px', 'h-8': 'height:32px', 'h-10': 'height:40px', 'h-12': 'height:48px', 'h-full': 'height:100%', 'min-h-0': 'min-height:0',
+      'size-3': box(12), 'size-3.5': box(14), 'size-4': box(16), 'size-6': box(24), 'size-7': box(28), 'size-10': box(40), 'size-12': box(48), 'size-full': 'width:100%;height:100%',
+      'max-w-4xl': 'max-width:56rem', 'max-w-2xl': 'max-width:42rem', 'max-w-3xl': 'max-width:48rem',
+      relative: 'position:relative', absolute: 'position:absolute', 'overflow-hidden': 'overflow:hidden', 'overflow-y-auto': 'overflow-y:auto', 'overflow-x-auto': 'overflow-x:auto',
+      truncate: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap', 'whitespace-nowrap': 'white-space:nowrap', 'text-left': 'text-align:left', 'text-right': 'text-align:right',
+      'rounded-sm': 'border-radius:4px', 'rounded-md': 'border-radius:6px', 'rounded-lg': 'border-radius:8px', 'rounded-xl': 'border-radius:12px', 'rounded-full': 'border-radius:999px',
+      border: 'border-width:1px;border-style:solid', 'border-t': 'border-top-width:1px;border-style:solid', 'border-b': 'border-bottom-width:1px;border-style:solid', 'border-0': 'border-width:0',
+      'border-border': bd('--color-border'), 'border-transparent': 'border-color:transparent', 'border-input-border': bd('--color-input-border'), 'border-input-border-hover': bd('--color-input-border-hover'),
+      'bg-transparent': 'background-color:transparent', 'bg-card': bg('--color-card'), 'bg-background': bg('--color-background'), 'bg-popover': bg('--color-popover'), 'bg-input': bg('--color-input'),
+      'bg-primary': bg('--color-primary'), 'bg-primary-foreground': bg('--color-primary-foreground'), 'bg-secondary': bg('--color-secondary'), 'bg-hover': bg('--color-hover'), 'bg-surface': bg('--color-surface'), 'bg-surface-hover': bg('--color-surface-hover'),
+      'text-current': 'color:currentColor', 'text-foreground': c('--color-foreground'), 'text-foreground-subtle': c('--color-foreground-subtle'), 'text-foreground-subtlest': c('--color-foreground-subtlest'),
+      'text-remote-foreground-muted': c('--color-remote-foreground-muted'), 'text-primary': c('--color-primary'), 'text-primary-foreground': c('--color-primary-foreground'),
+      'text-destructive': c('--color-destructive'), 'text-success': c('--color-success'), 'text-warning': c('--color-warning'),
+      'text-ui-2xs': 'font-size:9px', 'text-ui-xs': 'font-size:10px', 'text-ui-sm': 'font-size:12px', 'text-ui-caption': 'font-size:13px', 'text-ui-base': 'font-size:14px',
+      'text-ui-base/relaxed': 'font-size:14px;line-height:1.625', 'text-ui-lg': 'font-size:16px', 'text-ui-xl': 'font-size:18px',
+      'text-ui-settings-title': 'font-size:24px;line-height:1.3333', 'text-ui-settings-title-lg': 'font-size:30px;line-height:1.2',
+      'font-medium': 'font-weight:500', 'font-semibold': 'font-weight:600', 'font-normal': 'font-weight:400', 'tracking-tight': 'letter-spacing:-0.025em', 'leading-6': 'line-height:24px',
+      'cursor-pointer': 'cursor:pointer', 'select-none': 'user-select:none', 'pointer-events-none': 'pointer-events:none', 'pointer-events-auto': 'pointer-events:auto',
+      'transition-colors': 'transition-property:color,background-color,border-color;transition-duration:150ms', 'transition-transform': 'transition-property:transform;transition-duration:150ms', 'transition-all': 'transition-property:all;transition-duration:150ms',
+      'opacity-0': 'opacity:0', 'opacity-50': 'opacity:0.5', 'opacity-100': 'opacity:1', 'rotate-90': 'transform:rotate(90deg)',
+      'shadow-none': 'box-shadow:0 0 #0000', 'shadow-sm': 'box-shadow:0 1px 3px #0000001a,0 1px 2px -1px #0000001a',
+      'outline-none': 'outline:2px solid transparent;outline-offset:2px', 'ring-0': 'box-shadow:0 0 #0000', visible: 'visibility:visible', invisible: 'visibility:hidden',
+      'bg-clip-padding': 'background-clip:padding-box',
+      'grid-cols-[minmax(0,1fr)_192px]': 'grid-template-columns:minmax(0,1fr) 192px', 'grid-cols-[minmax(0,1fr)_280px]': 'grid-template-columns:minmax(0,1fr) 280px',
+      'grid-cols-[68px_minmax(0,1fr)]': 'grid-template-columns:68px minmax(0,1fr)', 'lg:grid-cols-[268px_minmax(0,1fr)]': 'grid-template-columns:268px minmax(0,1fr)',
+      // 变体
+      'hover:bg-hover': bg('--color-hover'), 'hover:bg-input/50': 'background-color:color-mix(in srgb, var(--color-input) 50%, transparent)', 'hover:bg-primary/80': 'background-color:color-mix(in srgb, var(--color-primary) 80%, transparent)',
+      'hover:border-border-hover': bd('--color-border-hover'), 'hover:text-foreground': c('--color-foreground'), 'hover:text-destructive': c('--color-destructive'),
+      'data-checked:bg-primary': bg('--color-primary'), 'data-unchecked:bg-primary/30': 'background-color:color-mix(in srgb, var(--color-primary) 30%, transparent)',
+      'data-[size=default]:h-[18px]': 'height:18px', 'data-[size=default]:w-[32px]': 'width:32px', 'data-[size=sm]:h-[16px]': 'height:16px', 'data-[size=sm]:w-[28px]': 'width:28px',
+      'data-disabled:cursor-not-allowed': 'cursor:not-allowed', 'data-disabled:opacity-50': 'opacity:0.5',
+      'focus-visible:border-input-border-focused': bd('--color-input-border-focused'), 'focus-visible:bg-input-focused': bg('--color-input-focused'), 'focus-visible:ring-0': 'box-shadow:0 0 #0000',
+      'placeholder:text-foreground-subtlest': c('--color-foreground-subtlest'),
+      'group-data-[size=default]/switch:size-4': box(16), 'group-data-[size=sm]/switch:size-3.5': box(14),
+      'group-data-[size=default]/switch:data-checked:translate-x-[calc(100%-2px)]': 'transform:translateX(calc(100% - 2px))',
+      'group-data-[size=sm]/switch:data-checked:translate-x-[calc(100%-2px)]': 'transform:translateX(calc(100% - 2px))',
+      'group-data-[size=default]/switch:data-unchecked:translate-x-0': 'transform:translateX(0)', 'group-data-[size=sm]/switch:data-unchecked:translate-x-0': 'transform:translateX(0)',
+      'max-lg:mx-auto': 'margin-left:auto;margin-right:auto', 'max-lg:size-10': box(40), 'max-lg:justify-center': 'justify-content:center', 'max-lg:px-0': 'padding-left:0;padding-right:0',
+      'max-lg:sr-only': 'position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border-width:0', 'max-lg:hidden': 'display:none',
+      'max-lg:border-t': 'border-top-width:1px;border-style:solid', 'max-lg:border-border': bd('--color-border'), 'max-lg:pt-3': 'padding-top:12px',
+      'lg:px-8': 'padding-left:32px;padding-right:32px', 'lg:pb-10': 'padding-bottom:40px', 'lg:text-ui-settings-title-lg': 'font-size:30px;line-height:1.2',
+    };
+    const GROUP = (size) => `:where(.group\\/switch)[data-size=${size}] `;
+    const VARIANT = {
+      'hover': ':hover', 'focus-visible': ':focus-visible', 'data-checked': '[data-state="checked"]', 'data-unchecked': '[data-state="unchecked"]',
+      'data-[size=default]': '[data-size="default"]', 'data-[size=sm]': '[data-size="sm"]', 'data-disabled': '[data-disabled]', 'placeholder': '::placeholder',
+      'group-data-[size=default]/switch': GROUP('default'), 'group-data-[size=sm]/switch': GROUP('sm'),
+    };
+    // 变体前缀也是类名的一部分（元素上写的就是 hover:bg-hover），所以选择器里用完整的类名，再加上变体对应的条件
+    const rule = (cls, decl) => {
+      const parts = cls.split(':');
+      let media = '';
+      let prefix = '';
+      let pseudo = '';
+      for (const p of parts.slice(0, -1)) {
+        if (p === 'lg') media = '@media (min-width:64rem)';
+        else if (p === 'max-lg') media = '@media not all and (min-width:64rem)';
+        else if (VARIANT[p].endsWith(' ')) prefix = VARIANT[p];
+        else pseudo += VARIANT[p];
+      }
+      // 分组变体（group-…）的条件加在类名前面：带 group/switch 的元素在容器里，目标是它的子元素
+      const sel = `${SCOPE} ${prefix}.${CSS.escape(cls)}${pseudo}`;
+      return media ? `${media}{${sel}{${decl}}}` : `${sel}{${decl}}`;
+    };
+    // 应用的全局样式给所有元素设的是 border-box（宽高含内边距和边框），这里照设；按钮、输入框先去掉浏览器默认外观
+    const reset = [`${SCOPE}, ${SCOPE} *, ${SCOPE} *::before, ${SCOPE} *::after { box-sizing: border-box; }`].concat(['button', 'input'].map((t) => `${SCOPE} ${t} { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }`)).join('\n');
+    // space-y-*：相邻子元素之间加上间距
+    const space = [1, 2, 4, 8].map((n) => `${SCOPE} .space-y-${n} > * + * { margin-top: ${n * 4}px; }`).join('\n');
+    document.getElementById('mock-ui').textContent = [reset, ...Object.entries(UI).map(([k, v]) => rule(k, v)), space].join('\n') + '\n';
+  })();
+  // 设置页的导航：三个分组（基本、Agent 能力、数据与统计），每项照应用里导航项组件的结构
+  (() => {
+    const icon = (d) => `<svg class="size-4 text-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="${d}"/></svg>`;
+    const groups = [
+      ['basics', '基础设置', [['general', '常规'], ['appearance', '外观'], ['modelProvider', '模型设置'], ['browser', '浏览器控制'], ['computerUse', '电脑控制'], ['remoteDevices', '远程设备'], ['shortcuts', '键盘快捷键'], ['workspaceFileSearch', '工作区文件搜索']]],
+      ['agentCapabilities', 'Agent 能力', [['personalization', '个性化'], ['agentBehavior', '行为与工具'], ['memory', '记忆'], ['subagents', '子智能体'], ['plugin', '插件'], ['mcp', 'MCP 服务器'], ['skill', '技能'], ['commands', '命令'], ['automations', '自动化'], ['hooks', '钩子']]],
+      ['dataAndStats', '数据与统计', [['dataSync', '数据同步'], ['usage', '使用统计'], ['projects', '项目管理'], ['worktrees', 'Worktrees'], ['archives', '归档管理'], ['shares', '分享管理']]],
+    ];
+    const ACTIVE = 'bg-surface-hover text-foreground';
+    const INACTIVE = 'text-remote-foreground-muted hover:bg-surface-hover hover:text-foreground';
+    const item = ([id, label]) => `<button type="button" aria-label="${label}" data-testid="settings-section-nav-${id}" data-settings-section-nav="${id}" class="flex h-8 w-full items-center gap-2 rounded-xl px-2.5 text-left transition-colors max-lg:mx-auto max-lg:size-10 max-lg:justify-center max-lg:px-0 compact-web:mx-0 ${INACTIVE}">
+      <span class="flex size-4 shrink-0 items-center justify-center text-current">${icon('M12 8v8M8 12h8')}</span>
+      <span class="min-w-0 flex-1 max-lg:sr-only compact-web:not-sr-only"><span class="flex min-w-0 flex-1 items-center gap-2"><span class="truncate text-ui-base text-foreground">${label}</span></span></span>
+    </button>`;
+    document.getElementById('settings-nav-wrap').innerHTML = groups.map(([id, title, sections], n) => `<div role="group" aria-labelledby="settings-sidebar-group-${id}" class="space-y-1 compact-web:flex compact-web:shrink-0 compact-web:items-center compact-web:gap-1 compact-web:space-y-0 ${n > 0 ? 'max-lg:border-t max-lg:border-border max-lg:pt-3 compact-web:border-t-0 compact-web:border-l compact-web:pt-0 compact-web:pl-2' : ''}">
+      <div id="settings-sidebar-group-${id}" class="px-2.5 pb-1 text-ui-sm font-medium text-remote-foreground-muted max-lg:sr-only">${title}</div>
+      ${sections.map(item).join('')}
+    </div>`).join('');
+    const root = document.getElementById('settings-page');
+    const labels = new Map(groups.flatMap(([, , s]) => s));
+    const setSection = (id) => {
+      root.setAttribute('data-active-section', id);
+      for (const b of root.querySelectorAll('button[data-settings-section-nav]')) {
+        const on = b.getAttribute('data-settings-section-nav') === id;
+        b.classList.remove(...ACTIVE.split(' '), ...INACTIVE.split(' '));
+        b.classList.add(...(on ? ACTIVE : INACTIVE).split(' '));
+        if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+      }
+      for (const el of ['settings-crumb-current', 'settings-native-title']) {
+        const node = document.getElementById(el);
+        if (node) node.textContent = labels.get(id) || id; // 正文被用例清掉时原生标题不在了
+      }
+    };
+    setSection('appearance');
+    root.querySelector('nav').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-settings-section-nav]');
+      if (b) setSection(b.getAttribute('data-settings-section-nav'));
+    });
+    // 真实应用里打开设置页会往页面里挂上节点（靠监听节点增删的功能因此立刻知道设置页开了）；这里只改显示，
+    // 所以补一个注释节点当作那次节点变动
+    window.__mockSettings = {
+      open: () => { root.style.display = 'grid'; root.append(document.createComment('打开设置页')); },
+      close: () => { root.style.display = 'none'; },
+      setSection,
+    };
+  })();
+  // 「打开」页两块网格里的原生卡片：照应用里卡片组件的结构写（图标位、名称、带 title 的说明、右侧胶囊）。
+  // 官方插件的图标是图片（应用内置的几张 png），内置工具是 svg
+  (() => {
+    const icon = (bg, text) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><rect width="48" height="48" rx="10" fill="${bg}"/><text x="24" y="30" font-size="14" font-family="sans-serif" font-weight="700" fill="#fff" text-anchor="middle">${text}</text></svg>`);
+    const card = ({ id, title, desc, pill, img }) => `<button type="button" data-side-pane-open-tab-item="${id}" class="flex w-full min-w-0 items-center gap-3 rounded-xl px-2 py-2.5 text-left transition-colors hover:bg-hover">
+      <span aria-hidden="true" class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-surface">${img ? `<img alt="" draggable="false" class="size-full object-contain" src="${img}">` : '<svg class="size-6 text-foreground-subtle" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>'}</span>
+      <span class="min-w-0 flex-1"><span class="block truncate text-ui-base font-semibold text-foreground">${title}</span><span class="mt-0.5 flex min-w-0 items-center gap-1.5 text-ui-sm text-foreground-subtle"><span class="truncate" title="${desc}">${desc}</span></span></span>
+      <span aria-hidden="true" class="mock-launch-pill shrink-0 rounded-full">${pill}</span>
+    </button>`;
+    document.getElementById('open-tab-tools-grid').innerHTML = [['sites', '网站', '浏览网页和文档'], ['files', '文件', '浏览工作区里的文件'], ['review', '评审', '审查这次改动'], ['terminal', '终端', '在工作区里执行命令'], ['browser', '浏览器', '打开网页'], ['developer-tools', '开发者工具', '查看请求与调试信息']].map(([id, t, d]) => card({ id, title: t, desc: d, pill: '打开' })).join('');
+    document.getElementById('open-tab-rec-grid').innerHTML = [
+      card({ id: 'pdf@zcode-plugins-official', title: 'PDF', desc: 'PDF', pill: '启用', img: icon('#e5484d', 'PDF') }),
+      card({ id: 'spreadsheets@zcode-plugins-official', title: '电子表格', desc: '电子表格', pill: '启用', img: icon('#1f9d55', '表') }),
+      card({ id: 'excalidraw', title: 'Excalidraw', desc: '社区 · 让 Agent 生成图形', pill: '安装' }),
+    ].join('');
+  })();
+  // 打开插件面板的函数在应用里经上下文下发（源码里带日志串「打开插件 UI」），这里挂一个假的，只记参数
+  window.__fakeOpenSidePane = function (args) { /* 打开插件 UI */ (window.__fakeOpened = window.__fakeOpened || []).push(args); };
+  const tpl = document.getElementById('pop-tpl');
+  let wrap = null;
+  function openPop() {
+    closePop();
+    wrap = document.createElement('div');
+    wrap.setAttribute('data-radix-popper-content-wrapper', '');
+    wrap.style.cssText = 'position:fixed;left:24px;bottom:110px;';
+    wrap.appendChild(tpl.content.cloneNode(true));
+    document.body.appendChild(wrap);
+  }
+  function closePop() {
+    if (wrap) { wrap.remove(); wrap = null; }
+  }
+  // 「添加模型」对话框：打开时给模型 ID 输入框挂上假的组件属性（真实应用里 React 把「改草稿」的方法挂在对话框组件上）
+  document.getElementById('add-model-btn').addEventListener('click', () => {
+    if (document.getElementById('model-dialog')) return;
+    const node = document.getElementById('model-dialog-tpl').content.firstElementChild.cloneNode(true);
+    node.id = 'model-dialog';
+    document.body.append(node);
+    const input = document.getElementById('model-id-input');
+    input['__reactFiber$fake'] = {
+      memoizedProps: {
+        draft: { idValue: '' },
+        onDraftChange: (patch) => { window.__draftChanges = (window.__draftChanges || []).concat([patch]); input.value = patch.idValue; },
+        onModelIdBlur: () => { window.__modelIdBlurred = (window.__modelIdBlurred || 0) + 1; },
+      },
+      return: null,
+    };
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.getElementById('model-dialog')?.remove(); });
+  window.__mockCloseModelDialog = () => document.getElementById('model-dialog')?.remove();
+
+  // 项目分区的展开与折叠，以及会话行被点到的记录
+  document.querySelector('[data-testid="virtual-project-toggle"]').addEventListener('click', () => {
+    const section = document.querySelector('section[data-project-id="proj-mm"]');
+    const open = section.getAttribute('data-state') === 'closed';
+    section.setAttribute('data-state', open ? 'open' : 'closed');
+    document.querySelector('[data-testid="virtual-project-toggle"]').setAttribute('aria-expanded', String(open));
+    section.querySelector('#proj-mm-rows')?.remove();
+    if (open) section.append(document.getElementById('proj-mm-rows-tpl').content.cloneNode(true));
+  });
+  document.addEventListener('click', (e) => {
+    const li = e.target.closest?.('#proj-mm-rows li');
+    if (li) window.__taskRowClicked = li.getAttribute('data-task-item-key') || '';
+    // 点了官方的菜单项：菜单关掉（真实应用里选一项后菜单关闭）
+    if (e.target.closest?.('[role="menu"] [data-testid^="virtual-project-"]')) window.__mockCloseProjectMenu();
+  });
+  // 项目菜单的打开与关闭
+  const closeProjectMenu = () => {
+    document.querySelectorAll('#sidebar-projects [role="menu"]').forEach((m) => m.remove());
+    document.querySelectorAll('#sidebar-projects [data-testid="virtual-project-row"]').forEach((r) => r.setAttribute('data-state', 'closed'));
+    document.querySelectorAll('#sidebar-projects [data-testid="virtual-project-menu"]').forEach((b) => b.setAttribute('aria-expanded', 'false'));
+  };
+  const openProjectMenu = (section) => {
+    closeProjectMenu();
+    section.querySelector('[data-testid="virtual-project-row"]').setAttribute('data-state', 'open');
+    section.append(document.getElementById('menu-tpl').content.cloneNode(true));
+  };
+  window.__mockCloseProjectMenu = closeProjectMenu;
+  for (const section of document.querySelectorAll('#sidebar-projects section[data-project-id]')) {
+    section.querySelector('[data-testid="virtual-project-row"]').addEventListener('contextmenu', () => openProjectMenu(section));
+    section.querySelector('[data-testid="virtual-project-menu"]')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      e.currentTarget.setAttribute('aria-expanded', 'true');
+      openProjectMenu(section);
+    });
+  }
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeProjectMenu(); });
+  // 两个环点哪个都弹窗（真实应用里两个输入区各有各的弹窗，这里共用一个打开逻辑）
+  document.getElementById('ring').addEventListener('click', openPop);
+  document.getElementById('ring2').addEventListener('click', openPop);
+  window.__mockClosePopup = closePop;
+
+  // 假的「应用额度服务」：记录每次调用的名称与参数是否正确。真实应用里这些调用经主进程
+  // 带 ZCode 账号凭证去请求智谱接口，这里只在页面内模拟。
+  // startRemain 是 Start Plan 还剩多少 token（总量 1 亿），编码套餐看 usedPercent
+  const native = (window.__fakeNative = { usedPercent: 4, resetAt: Date.now() + 5 * 3600e3, opportunities: [], lastUsedAt: null, unread: false, calls: [], startRemain: 1234567 });
+  window.__fakeNativeReset = (patch) => {
+    Object.assign(native, {
+      usedPercent: 4, resetAt: Date.now() + 5 * 3600e3, opportunities: [Date.now() + 2 * 864e5, Date.now() + 12 * 864e5], lastUsedAt: 1700000000000, unread: false, calls: [], startRemain: 1234567,
+    }, patch || {});
+  };
+  window.__fakeNativeReset();
+  // 两家账号套餐：编码套餐按窗口计，Start Plan 是一次性总量。调用参数里的提供方编号和套餐种类要对得上
+  const CODING = 'account:bigmodel-individual-coding-plan';
+  const START = 'account:bigmodel-start-plan';
+  const scopeOk = (s) => s?.accountAccess?.type === 'zhipu-account' && s?.accountAccess?.family === 'bigmodel'
+    && ((s?.preferredProviderId === CODING && s.accountAccess.planKind === 'individual-coding-plan')
+      || (s?.preferredProviderId === START && s.accountAccess.planKind === 'start-plan'));
+  const rec = (name, ok) => native.calls.push([name, Boolean(ok)]);
+  window.__fakeServices = {
+    // 枚举插件面板（「打开」页的入口用它）：前一个是自研插件的面板，后一个是官方市场的（已有官方入口，不该被重复注入）
+    pluginUiBridgeService: { listSurfaces: async () => [
+      { id: 'tasks', pluginId: 'omo-zcode', pluginName: 'omo-zcode', server: 'omo', resourceUri: 'ui://omo/tasks', title: '任务面板' },
+      { id: 'notes', pluginId: 'headroom@zcode-plugins-official', pluginName: 'Headroom', server: 'headroom', resourceUri: 'ui://headroom/notes', title: 'Headroom' },
+    ] },
+    usageStatsService: {
+      async getEntitlementSnapshot(s) {
+        rec('snapshot', scopeOk(s) && s.includeSubscription === true && s.requirePreferredProvider === true && s.allowEnvApiKey === false);
+        if (s.preferredProviderId === START) {
+          // Start Plan：只有一条总量限额，下面是构造的示例数据，字段结构与真实接口一致。percentage 是剩余比例；
+          // 应用给这个提供方起的名字也叫「BigModel - Coding Plan」，和编码套餐同名
+          const used = 100000000 - native.startRemain;
+          return {
+            provider: { id: START, name: 'BigModel - Coding Plan' },
+            context: { scope: 'personal' },
+            subscription: { identityType: 'unknown', identityMasked: null, details: [{ productId: 'zcode-v3-start-plan-demo', productName: 'ZCODE DEMO PLAN', billingCycle: 'one_time', expireTime: '2030-01-01T00:00:00.000Z' }] },
+            quota: { level: 'Start', limits: [{
+              bucketId: 'bucket_1000000000000000001', periodStart: 1893456000000, periodEnd: 1893542400000, period: 'one_time', meter: 'model_usage', unitType: 'token',
+              type: 'ent-zcode-v3-start-plan-demo-1', planId: 'zcode-v3-start-plan-demo-1', unit: 100000000, number: 100000000,
+              usage: used, currentValue: used, remaining: native.startRemain, percentage: native.startRemain / 100000000, nextResetTime: 1893542400000,
+            }] },
+          };
+        }
+        return {
+          provider: { id: s.preferredProviderId, name: 'BigModel - Coding Plan' },
+          context: { scope: 'personal', displayName: 'GLM Coding Pro' },
+          quota: { limits: [
+            { type: 'TIME_LIMIT', unit: 5, number: 1, usage: 1000, currentValue: 13, remaining: 987, percentage: 1, nextResetTime: Date.now() + 20 * 864e5 },
+            { type: 'TOKENS_LIMIT', unit: 3, number: 5, percentage: native.usedPercent, nextResetTime: native.resetAt },
+          ] },
+        };
+      },
+      async getCodingPlanResetStatus(s) {
+        rec('status', scopeOk(s));
+        return {
+          availableFiveHourResets: native.opportunities.map((expireAt) => ({ expireAt })),
+          availableWeekResets: [],
+          latestFiveHourResetHistory: native.lastUsedAt ? { usedAt: native.lastUsedAt } : null,
+          latestWeekResetHistory: null,
+          hasUnreadHistory: native.unread,
+        };
+      },
+      async requestCodingPlanResetOpportunity(s) {
+        native.requestTotal = (native.requestTotal || 0) + 1; // 不随 __fakeNativeReset 清零，跨场景比较用
+        rec('request', scopeOk(s) && typeof s.idempotencyKey === 'string' && s.idempotencyKey.length > 0);
+        return native.grant ? { granted: true } : { granted: false, next_try_at: 3600 };
+      },
+      async useCodingPlanReset(s) {
+        const ok = scopeOk(s) && s.resetType === 'FIVE_HOUR' && typeof s.idempotencyKey === 'string' && s.idempotencyKey.length > 0 && s.idempotencyKey.length <= 64;
+        rec('use', ok);
+        if (!s.idempotencyKey || s.idempotencyKey.length > 64) throw new Error('coding_plan_reset_invalid_idempotency_key');
+        if (!native.opportunities.length) throw new Error('没有可用的重置机会');
+        native.opportunities.shift();
+        native.lastUsedAt = Date.now();
+        native.usedPercent = 0;
+        if (s.preferredProviderId === START) native.startRemain = 100000000;
+        native.unread = true;
+        return { used: true };
+      },
+      async markCodingPlanResetHistoryRead(s) { rec('read', scopeOk(s)); native.unread = false; },
+    },
+  };
+  document.getElementById('root')['__reactContainer$fake'] = {
+    memoizedProps: { value: window.__fakeServices }, memoizedState: null, child: null,
+    // 打开插件面板的函数所在的上下文：组件树上再挂一个假的
+    sibling: { elementType: { $$typeof: Symbol.for('react.context') }, memoizedProps: { value: window.__fakeOpenSidePane }, memoizedState: null, child: null, sibling: null },
+  };
+  // 回合的开始与结束。真机上回合进行中输入区的发送按钮会换成停止按钮；文字要经编辑接口写进去、
+  // 再点发送按钮才算发出去。这里照此模拟：输入框里有文字时发送按钮才点得动；点下去开始一个回合
+  // （换成停止按钮），短暂之后回合自己结束。
+  // 回合归谁，按会话记在下面假的会话接口里（window.__fakeTasks）：点发送按钮、经会话接口发消息、
+  // __mockTurn(会话编号, 'start' | 'end') 三种途径都改同一份记录
+  const heldTurns = new Set(); // 被按住在进行的回合（按会话编号记）
+  const paneOf = (sessionId) => [...document.querySelectorAll('[data-session-id]')].find((p) => p.getAttribute('data-session-id') === sessionId);
+  // 显示着的会话：它的输入区（模型选择按钮）此刻在页面上看得见
+  const shownPaneOf = (sessionId) => { const p = paneOf(sessionId); const t = p?.querySelector('[data-testid="chat-model-select-trigger"]'); return t && (t.offsetWidth > 0 || t.offsetHeight > 0) ? p : null; };
+  const paintComposer = (box) => {
+    const sessionId = box.closest('[data-session-id]')?.getAttribute('data-session-id');
+    const running = window.__fakeTasks?.isRunning(sessionId);
+    const hasText = Boolean(box.querySelector('.mock-editor').__zcodeLexicalInputE2E.getText().trim());
+    const send = box.querySelector('[data-testid="v4-composer-send"]');
+    // 用 style 属性切换显示：真机上这是两个按钮一换
+    send.style.display = running ? 'none' : '';
+    send.disabled = !hasText;
+    box.querySelector('[data-testid="v4-stop"]').style.display = running ? '' : 'none';
+  };
+  const paintAll = () => { for (const box of document.querySelectorAll('[data-testid="v4-composer"]')) paintComposer(box); };
+  const setTurn = (sessionId, running) => {
+    window.__fakeTasks.setRunning(sessionId, running);
+    paintAll();
+  };
+  window.__mockTurn = (sessionId, action) => {
+    if (!paneOf(sessionId)) return false;
+    if (action === 'start') heldTurns.add(sessionId);
+    else heldTurns.delete(sessionId);
+    setTurn(sessionId, action === 'start');
+    return true;
+  };
+  // 一个回合开始：先按住不放，800 毫秒后自己结束（期间又被 __mockTurn 按住的除外）
+  const startTurn = (sessionId) => {
+    setTurn(sessionId, true);
+    setTimeout(() => { if (!heldTurns.has(sessionId)) setTurn(sessionId, false); }, 800);
+  };
+  window.__mockReleaseTurn = (sessionId) => { heldTurns.delete(sessionId); setTurn(sessionId, false); };
+  document.getElementById('ring3').addEventListener('click', openPop);
+
+  // 假的「会话接口」：真实应用里是 zcodeTaskService，挂在服务容器上；应用自己的定时任务、闲时任务就是经它
+  // 往会话里发消息的，和输入区的发送按钮走同一条通道。智能继续现在也走它，不经过输入区。
+  // 照真实实现的规矩：
+  // - 发消息、换模型之前，这个会话要在本窗口里加载过（显示着的会话算加载过，其余要先 resumeTask），
+  //   没加载就报同样的错（ZCode session target is not loaded）
+  // - listActiveTaskIds 给出某个工作区里正在运行的会话；会话索引里的状态在回合进行中不更新，所以运行与否问这里
+  // - getTaskConfigOptions 给出模型选项（提供方编号加模型名，几家提供方可能有同名模型），setModel 给会话换模型
+  // 每次调用的名称和参数记在 calls 里（只留最近 400 条）。会话默认不在任何工作区里注册，
+  // 回归脚本用 register 写明它的工作区和模型
+  const MODEL_OPTIONS = [
+    { value: 'minimax/MiniMax-M4', name: 'MiniMax-M4', modelProviderId: 'minimax', modelProviderName: 'MiniMax 2', modelThoughtLevels: ['low', 'high', 'max'], modelDefaultThoughtLevel: 'max' },
+    { value: 'minimax/MiniMax-M3.1-Flash', name: 'MiniMax-M3.1-Flash', modelProviderId: 'minimax', modelProviderName: 'MiniMax 2', modelThoughtLevels: ['low', 'high', 'xhigh', 'max'], modelDefaultThoughtLevel: 'max' },
+    { value: 'account:bigmodel-individual-coding-plan/GLM-5.4', name: 'GLM-5.4', modelProviderId: 'account:bigmodel-individual-coding-plan', modelProviderName: 'BigModel Individual Coding Plan', modelThoughtLevels: ['low', 'high', 'max'], modelDefaultThoughtLevel: 'max' },
+    { value: 'account:bigmodel-individual-coding-plan/GLM-5.3', name: 'GLM-5.3', modelProviderId: 'account:bigmodel-individual-coding-plan', modelProviderName: 'BigModel Individual Coding Plan', modelThoughtLevels: ['low', 'high', 'max'], modelDefaultThoughtLevel: 'max' },
+    { value: 'account:bigmodel-individual-coding-plan/GLM-5.3-Flash', name: 'GLM-5.3-Flash', modelProviderId: 'account:bigmodel-individual-coding-plan', modelProviderName: 'BigModel Individual Coding Plan', modelThoughtLevels: ['low', 'high', 'max'], modelDefaultThoughtLevel: 'max' },
+    { value: 'account:bigmodel-offpeak-idle-plan/GLM-5.3', name: 'GLM-5.3', modelProviderId: 'account:bigmodel-offpeak-idle-plan', modelProviderName: 'BigModel Idle plan', modelThoughtLevels: ['low', 'high', 'max'], modelDefaultThoughtLevel: 'max' },
+    { value: 'other/other-pro', name: 'other-pro', modelProviderId: 'other', modelProviderName: 'Other', modelThoughtLevels: ['low', 'high'], modelDefaultThoughtLevel: 'high' },
+  ];
+  const notLoaded = (taskId) => Object.assign(new Error(`ZCode session target is not loaded: ${taskId}`), { code: 'ZCODE_SESSION_TARGET_NOT_FOUND' });
+  window.__fakeTasks = {
+    calls: [],
+    sent: {}, // 会话编号 → 发到这个会话里的文字
+    sessions: {}, // 会话编号 → { workspacePath, model, running, loaded }
+    failSend: '', // 设成一句话：发消息时抛这个错（模拟发送失败）
+    failLoad: '', // 设成一句话：加载会话时抛这个错
+    isRunning(id) { return Boolean(this.sessions[id]?.running); },
+    setRunning(id, running) { taskOf(id).running = running; },
+    // 登记一个会话：工作区和模型照会话索引里写的
+    register(id, { workspacePath = '/ws/mm', model = '', running = false } = {}) {
+      this.sessions[id] = { ...this.sessions[id], workspacePath, model, running };
+      return true;
+    },
+    forget(id) { delete this.sessions[id]; },
+  };
+  const taskOf = (taskId) => {
+    const t = window.__fakeTasks.sessions[taskId];
+    if (t) return t;
+    // 没登记过的会话：显示着的那个输入区上的会话，工作区和模型取输入区上现在选的
+    const pane = shownPaneOf(taskId);
+    const trig = pane?.querySelector('[data-testid="chat-model-select-trigger"]');
+    const sel = window.__zcperMockModelOfTrigger?.(trig) || {};
+    return window.__fakeTasks.sessions[taskId] = { workspacePath: sel.workspacePath || '/ws/mm', model: sel.ref || '', running: false, loaded: false };
+  };
+  const isLoaded = (taskId) => taskOf(taskId).loaded === true || Boolean(shownPaneOf(taskId));
+  const recTask = (name, params) => {
+    window.__fakeTasks.calls.push([name, params]);
+    if (window.__fakeTasks.calls.length > 400) window.__fakeTasks.calls.splice(0, window.__fakeTasks.calls.length - 400);
+  };
+  window.__zcperMockModelOfTrigger = (trig) => {
+    const raw = String(trig?.getAttribute('data-model-current-value') || '');
+    const first = raw.indexOf(':');
+    const second = raw.indexOf(':', first + 1);
+    if (first <= 0 || second <= first) return {};
+    let providerId = ''; let modelId = '';
+    try { providerId = decodeURIComponent(raw.slice(first + 1, second)); modelId = decodeURIComponent(raw.slice(second + 1)); } catch { return {}; }
+    const ws = trig?.closest('[data-session-id]')?.querySelector('.mock-editor')?.['__reactFiber$fake']?.return?.memoizedProps?.workspacePath;
+    return { providerId, modelId, ref: `${providerId}/${modelId}`, workspacePath: ws };
+  };
+  window.__fakeServices.zcodeTaskService = {
+    async listActiveTaskIds(p) {
+      recTask('listActiveTaskIds', p);
+      const all = window.__fakeTasks.sessions;
+      return Object.keys(all).filter((id) => all[id].running && all[id].workspacePath === p?.workspacePath);
+    },
+    async resumeTask(p) {
+      recTask('resumeTask', p);
+      if (window.__fakeTasks.failLoad) throw new Error(window.__fakeTasks.failLoad);
+      taskOf(p.taskId).loaded = true;
+      return { taskId: p.taskId, workspacePath: p.workspacePath };
+    },
+    async sendPrompt(p) {
+      recTask('sendPrompt', p);
+      if (!isLoaded(p.taskId)) throw notLoaded(p.taskId);
+      if (window.__fakeTasks.failSend) throw new Error(window.__fakeTasks.failSend);
+      (window.__fakeTasks.sent[p.taskId] = window.__fakeTasks.sent[p.taskId] || []).push(String(p.content));
+      startTurn(p.taskId);
+      return { type: 'inputAccepted', delivery: 'startNow', inputId: p.traceId };
+    },
+    async getTaskConfigOptions(p) {
+      recTask('getTaskConfigOptions', p);
+      if (!isLoaded(p.taskId)) throw notLoaded(p.taskId);
+      const t = taskOf(p.taskId);
+      return [{ id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: t.model, options: MODEL_OPTIONS }];
+    },
+    async setModel(p) {
+      recTask('setModel', p);
+      if (!isLoaded(p.taskId)) throw notLoaded(p.taskId);
+      const { providerId, modelId } = p.modelSelection || {};
+      const opt = MODEL_OPTIONS.find((o) => o.modelProviderId === providerId && (o.value === `${providerId}/${modelId}`));
+      if (!opt) throw new Error(`unknown model ${providerId}/${modelId}`);
+      const t = taskOf(p.taskId);
+      t.model = opt.value;
+      // 显示着的会话：输入区上的模型选择按钮跟着换（真机上换了模型，按钮上显示的就是新模型）
+      const trig = shownPaneOf(p.taskId)?.querySelector('[data-testid="chat-model-select-trigger"]');
+      if (trig) {
+        trig.setAttribute('data-model-current-value', `custom:${encodeURIComponent(providerId)}:${encodeURIComponent(modelId)}`);
+        trig.setAttribute('aria-label', `${opt.modelProviderName}/${opt.name}`);
+      }
+      return this.getTaskConfigOptions(p);
+    },
+  };
+
+  // 假的编辑器接口（提示词增强用）：应用把它挂在可编辑的输入框上。这里的状态是一串段落，段落里只有文字、
+  // 段内换行、引用卡片三类节点，和真实结构一致；写回后把纯文字画到页面上
+  const mkPara = () => ({ direction: null, format: '', indent: 0, type: 'paragraph', version: 1, textFormat: 0, textStyle: '', children: [] });
+  const plainOf = (p) => (p.children || []).map((n) => (n.type === 'text' ? n.text : n.type === 'linebreak' ? '\n' : n.type === 'prompt-mention' ? n.markdown : '')).join('');
+  window.__mockEditors = {};
+  for (const el of document.querySelectorAll('.mock-editor')) {
+    const name = el.id.replace('editor-', '');
+    const workspacePath = name === 'mm' ? '/ws/mm' : '/ws/side';
+    const st = { state: { root: { direction: null, format: '', indent: 0, type: 'root', version: 1, children: [mkPara()] } } };
+    const render = () => {
+      el.textContent = '';
+      for (const p of st.state.root.children) {
+        const d = document.createElement('p');
+        d.textContent = plainOf(p);
+        el.append(d);
+      }
+    };
+    // 写入之后通知一声：发送按钮要看输入框里有没有文字
+    const changed = () => editor?.onWrite?.();
+    const api = {
+      focus: () => el.focus(),
+      getEditorState: () => ({ toJSON: () => JSON.parse(JSON.stringify(st.state)) }),
+      getText: () => st.state.root.children.map(plainOf).join('\n'),
+      // 整个换成一段文字。真机上智能继续就是这样往空的输入框里放一句话的
+      setText: (text) => {
+        const p = mkPara();
+        String(text).split('\n').forEach((line, i) => {
+          if (i) p.children.push({ type: 'linebreak', version: 1 });
+          if (line) p.children.push({ detail: 0, format: 0, mode: 'normal', style: '', text: line, type: 'text', version: 1 });
+        });
+        st.state.root.children = [p];
+        render();
+        changed();
+      },
+      setEditorStateJson: (json) => { st.state = JSON.parse(json); render(); changed(); },
+    };
+    el.__zcodeLexicalInputE2E = api;
+    // 工作区在上层组件的属性里（真实应用里输入框往上第一层组件上就有）
+    const view = { revision: 1, preferredSelection: null, effectiveSelection: null, providers: [
+      { providerId: 'minimax', providerName: 'MiniMax', config: {}, models: [{ modelId: 'MiniMax-M4', config: { optionSpecs: { reasoningLevel: { values: ['low', 'high', 'max'] }, maxOutputTokens: { max: 2000 } } } }] },
+      { providerId: 'account:bigmodel-individual-coding-plan', providerName: 'BigModel', config: {}, models: [{ modelId: 'GLM-5.4', config: { optionSpecs: { reasoningLevel: { values: ['low', 'high', 'max'] } } } }] },
+      { providerId: 'other', providerName: 'Other', config: {}, models: [{ modelId: 'other-pro', config: { optionSpecs: { reasoningLevel: { values: { minimal: { label: '极低' }, high: { label: '高' } } }, maxOutputTokens: { max: 8192 } } } }] },
+    ] };
+    el['__reactFiber$fake'] = { memoizedProps: {}, return: { memoizedProps: { workspacePath, workspaceIdentity: undefined }, return: { memoizedProps: { modelSelectionView: view }, return: null } } };
+    const editor = (window.__mockEditors[name] = { api, writes: [] });
+    // 摆草稿：每个参数是一段；段里文字用字符串，换行用 '\n'，引用卡片用 { markdown, category }
+    editor.set = (...paras) => {
+      st.state.root.children = paras.map((items) => {
+        const p = mkPara();
+        for (const it of items) {
+          if (it === '\n') p.children.push({ type: 'linebreak', version: 1 });
+          else if (typeof it === 'string') p.children.push({ detail: 0, format: 0, mode: 'normal', style: '', text: it, type: 'text', version: 1 });
+          else p.children.push({ ...it, type: 'prompt-mention', version: 1, mentionId: it.mentionId || `m${p.children.length}`, value: it.value || it.markdown, description: '', data: {} });
+        }
+        return p;
+      });
+      render();
+      changed();
+    };
+    editor.text = () => api.getText();
+    editor.state = () => JSON.parse(JSON.stringify(st.state));
+  }
+  // 各个输入区的发送按钮接上上面说的行为：点下去算这个会话的一个回合开始（由会话接口记着）
+  for (const box of document.querySelectorAll('[data-testid="v4-composer"]')) {
+    const editor = box.querySelector('.mock-editor');
+    const name = editor.id.replace('editor-', '');
+    window.__mockEditors[name].onWrite = () => paintComposer(box);
+    box.querySelector('[data-testid="v4-composer-send"]').addEventListener('click', () => {
+      const api = editor.__zcodeLexicalInputE2E;
+      const text = api.getText().trim();
+      if (!text) return;
+      api.setText('');
+      startTurn(box.closest('[data-session-id]').getAttribute('data-session-id'));
+    });
+    paintComposer(box);
+  }
+  // 假的「文字生成服务」：记录每次调用的参数，按 __fakeGen.mode 返回不同的结果。请求里两条横线之间是原话
+  window.__fakeGen = { calls: [], mode: 'ok', rewrite: '', delay: 0 };
+  window.__fakeServices.zcodeAgentService = {
+    async generateWorkspaceText(params) {
+      const gen = window.__fakeGen;
+      gen.calls.push(params);
+      // 参数校验照真实运行时：档位必须是这个模型有的，输出上限必须是正整数且不超过模型允许的值
+      const bad = (message) => Object.assign(new Error(message), { name: 'ZCodeProtocolClientError', code: -32603, data: { name: 'ModelProtocolError', code: 'invalid_model_request' } });
+      const all = [...document.querySelectorAll('.mock-editor')].flatMap((e) => e.__reactFiber$fake.return.return.memoizedProps.modelSelectionView.providers);
+      const provider = all.find((x) => x.providerId === params.selection?.providerId);
+      const spec = provider?.models.find((x) => x.modelId === params.selection?.modelId)?.config.optionSpecs || {};
+      if (!provider) throw bad(`Provider not found: ${params.selection?.providerId}`);
+      const values = spec.reasoningLevel?.values || [];
+      const level = params.selection?.options?.reasoningLevel;
+      if (!(Array.isArray(values) ? values : Object.keys(values)).includes(level)) throw bad(`Reasoning level is required for ${params.selection.providerId}/${params.selection.modelId}`);
+      const limit = spec.maxOutputTokens?.max;
+      if (!Number.isInteger(params.maxOutputTokens) || params.maxOutputTokens <= 0 || (limit && params.maxOutputTokens > limit)) throw bad('maxOutputTokens is outside the model option range');
+      if (!params.workspacePath) throw bad('workspace is required');
+      // rejectMax：模拟模型实际允许的输出上限比规格里的小（规格里没写上限时才会碰到）
+      if (gen.rejectMax && params.maxOutputTokens > gen.rejectMax) throw bad('maxOutputTokens is outside the model option range');
+      if (gen.delay) await new Promise((r) => setTimeout(r, gen.delay));
+      const content = params.messages.map((m) => m.content).join('\n');
+      const m = /-----\n([\s\S]*)\n-----/.exec(content);
+      const original = m ? m[1] : '';
+      if (gen.mode === 'error') throw new Error(gen.rewrite || '模拟的生成失败');
+      if (gen.mode === 'empty') return { text: '', finishReason: 'stop' };
+      if (gen.mode === 'truncated') return { text: '', finishReason: 'max_tokens' };
+      if (gen.mode === 'same') return { text: original, finishReason: 'stop' };
+      if (gen.mode === 'dropMarks') return { text: `改写后的提问：${original.replace(/[⟦⟧]/g, '')}`, finishReason: 'stop' };
+      if (gen.mode === 'wrapped') return { text: '<think>随便想想</think>\n```text\n' + (gen.rewrite || original) + '\n```', finishReason: 'stop' };
+      return { text: gen.rewrite || `改写后的提问：${original}`, finishReason: 'stop' };
+    },
+  };
+
+  // 6 张推荐卡片：名称加粗行 + 描述 + 启用按钮（结构对齐原生推荐项）
+  const names = ['插件甲', '插件乙', '插件丙', '插件丁', '插件戊', '插件己'];
+  const host = document.getElementById('reco-cards');
+  for (const n of names) {
+    const c = document.createElement('div');
+    c.className = 'card';
+    c.style.cssText = 'position:relative;display:flex;align-items:center;gap:8px;padding:8px;border-radius:8px;background:#26282e;border:1px solid rgba(255,255,255,0.12);';
+    c.innerHTML = `<span class="nm font-semibold" style="color:#e6e6e6;font-size:12px;">${n}</span><span style="color:#9aa0aa;font-size:11px;">描述文本</span><button style="margin-left:auto;">启用</button>`;
+    host.appendChild(c);
+  }
+</script>
+</body>
+</html>
